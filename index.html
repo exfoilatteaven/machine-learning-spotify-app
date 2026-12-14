@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performa Lagu Spotify</title>
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f6f7f9; color: #1c1f23; }
+  main { max-width: 860px; margin: auto; padding: 24px 16px; }
+  section { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 4px #0001; }
+  h1 { margin: 0 0 4px; } h2 { margin-top: 0; font-size: 1.1rem; }
+  label { display: block; margin-bottom: 12px; }
+  input, select { width: 100%; padding: 10px; border: 1px solid #ccd; border-radius: 8px; font-size: 1rem; }
+  button { padding: 10px 20px; border: 0; border-radius: 8px; background: #178a43; color: #fff; font-size: 1rem; cursor: pointer; }
+  .hasil { margin-top: 16px; padding: 14px; border-left: 6px solid; background: #f6f7f9; }
+  .error { color: #b00020; } .warn { color: #9a6200; }
+  .scroll { max-height: 340px; overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left; }
+  svg { width: 100%; height: auto; }
+  .legend span { margin-right: 16px; font-weight: 600; }
+</style>
+</head>
+<body>
+<main id="app" v-cloak>
+  <h1>Pengelompokan Performa Lagu Spotify</h1>
+  <p>Model K-Means (k=3) untuk membantu label musik menentukan prioritas promosi.</p>
+
+  <section>
+    <h2>Cek performa lagu</h2>
+    <form @submit.prevent="cek">
+      <label>Total streams
+        <input type="number" v-model="total" min="1" placeholder="contoh: 500000000" required>
+      </label>
+      <label>Daily streams
+        <input type="number" v-model="daily" min="1" placeholder="contoh: 800000" required>
+      </label>
+      <button>Cek Performa</button>
+    </form>
+    <p class="error" v-if="error">{{ error }}</p>
+    <div class="hasil" v-if="hasil" :style="{ borderColor: warna[hasil.cluster] }">
+      <strong :style="{ color: warna[hasil.cluster] }">{{ hasil.cluster }}</strong>
+      <div>Persentase streaming harian: {{ hasil.share }}%</div>
+      <div>{{ hasil.saran }}</div>
+      <div class="warn" v-if="hasil.warning">{{ hasil.warning }}</div>
+    </div>
+  </section>
+
+  <section v-if="songs.length">
+    <h2>Grafik hasil clustering</h2>
+    <div class="legend">
+      <span v-for="(c, nama) in warna" :style="{ color: c }">{{ nama }} ({{ jumlah(nama) }})</span>
+    </div>
+    <svg viewBox="0 0 800 420">
+      <line x1="40" y1="385" x2="790" y2="385" stroke="#999" />
+      <line x1="40" y1="10" x2="40" y2="385" stroke="#999" />
+      <circle v-for="p in titik" :cx="p.x" :cy="p.y" r="3.5" :fill="p.c" opacity="0.7">
+        <title>{{ p.label }}</title>
+      </circle>
+      <text x="415" y="410" text-anchor="middle" font-size="14">Daily streams (skala log)</text>
+      <text x="18" y="200" text-anchor="middle" font-size="14" transform="rotate(-90 18 200)">Total streams (skala log)</text>
+    </svg>
+  </section>
+
+  <section v-if="songs.length">
+    <h2>Daftar lagu</h2>
+    <label><input v-model="cari" placeholder="Cari judul atau artis"></label>
+    <label>
+      <select v-model="filter">
+        <option value="">Semua kategori</option>
+        <option v-for="(c, nama) in warna">{{ nama }}</option>
+      </select>
+    </label>
+    <div class="scroll">
+      <table>
+        <tr><th>Lagu</th><th>Artis</th><th>Total</th><th>Harian</th><th>Kategori</th></tr>
+        <tr v-for="s in tersaring">
+          <td>{{ s.track }}</td><td>{{ s.artist }}</td>
+          <td>{{ angka(s.spotify_streams_total) }}</td><td>{{ angka(s.daily_streams) }}</td>
+          <td :style="{ color: warna[s.cluster] }">{{ s.cluster }}</td>
+        </tr>
+      </table>
+    </div>
+  </section>
+</main>
+<script>
+Vue.createApp({
+  data: () => ({
+    total: "", daily: "", hasil: null, error: "", songs: [], cari: "", filter: "",
+    warna: { "Performa Tinggi": "#d4187a", "Performa Sedang": "#12827b", "Performa Rendah": "#5f7f2a" }
+  }),
+  computed: {
+    tersaring() {
+      const q = this.cari.toLowerCase();
+      return this.songs.filter(s =>
+        (!this.filter || s.cluster === this.filter) &&
+        `${s.track} ${s.artist}`.toLowerCase().includes(q));
+    },
+    titik() {
+      const xs = this.songs.map(s => Math.log10(s.daily_streams));
+      const ys = this.songs.map(s => Math.log10(s.spotify_streams_total));
+      const skala = (v, arr, a, b) => {
+        const min = Math.min(...arr), max = Math.max(...arr);
+        return a + (v - min) / ((max - min) || 1) * (b - a);
+      };
+      return this.songs.map((s, i) => ({
+        x: skala(xs[i], xs, 50, 780), y: skala(ys[i], ys, 375, 20),
+        c: this.warna[s.cluster], label: `${s.track} - ${s.artist}`
+      }));
+    }
+  },
+  methods: {
+    angka: n => Number(n).toLocaleString("id-ID"),
+    jumlah(nama) { return this.songs.filter(s => s.cluster === nama).length; },
+    async cek() {
+      this.error = ""; this.hasil = null;
+      try {
+        const r = await fetch("/api/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ total: this.total, daily: this.daily })
+        });
+        const data = await r.json();
+        if (r.ok) this.hasil = data; else this.error = data.error;
+      } catch (e) {
+        this.error = "Server tidak bisa dihubungi.";
+      }
+    }
+  },
+  async mounted() {
+    const r = await fetch("/api/songs");
+    this.songs = (await r.json()).songs;
+  }
+}).mount("#app");
+</script>
+</body>
+</html>
