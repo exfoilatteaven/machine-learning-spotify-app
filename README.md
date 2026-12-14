@@ -1,6 +1,6 @@
 # Pengelompokan Performa Lagu Spotify
 
-Tugas Besar Machine Learning - Rachma Assyifa (202343501550)
+Tugas Besar Machine Learning Part 3 - Rachma Assyifa (202343501550)
 
 Aplikasi web untuk mengelompokkan performa lagu (Tinggi / Sedang / Rendah) dengan K-Means (k=3),
 sebagai dukungan strategi promosi label musik.
